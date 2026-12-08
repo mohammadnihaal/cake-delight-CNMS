@@ -1,7 +1,7 @@
 const nodemailer = require('nodemailer');
 
 // All mail settings come from environment variables (see notification-service/.env.example)
-const host = process.env.SMTP_HOST || 'localhost';
+const host = process.env.SMTP_HOST || 'mailpit';
 const port = Number(process.env.SMTP_PORT || 1025);
 const user = process.env.SMTP_USER || '';
 const pass = process.env.SMTP_PASS || '';
@@ -26,14 +26,14 @@ transporter
   .catch((err) => console.error(`[notification] SMTP check failed for ${host}:${port}: ${err.message}`));
 
 function buildMessage(order) {
-  const lines = order.items.map((i) => `  - ${i.name} x${i.quantity}  $${(i.price * i.quantity).toFixed(2)}`);
+  const lines = order.items.map((i) => `  - ${i.name} x${i.quantity}  ₹${(i.price * i.quantity).toFixed(2)}`);
   return [
     'Thank you for your order at Cake Delight!',
     '',
     `Order #${order.orderId}`,
     ...lines,
     '',
-    `Total: $${Number(order.total).toFixed(2)}`,
+    `Total: ₹${Number(order.total).toFixed(2)}`,
   ].join('\n');
 }
 
@@ -55,4 +55,37 @@ async function sendOrderConfirmation(order) {
   return text;
 }
 
-module.exports = { sendOrderConfirmation };
+async function sendPasswordReset(email, resetUrl) {
+  const text = [
+    'We received a request to reset your Cake Delight password.',
+    '',
+    'Use this link within 30 minutes to choose a new password:',
+    resetUrl,
+    '',
+    'If you did not request this change, you can ignore this email.',
+  ].join('\n');
+  await transporter.sendMail({
+    from: 'Cake Delight <' + from + '>',
+    to: email,
+    subject: 'Reset your Cake Delight password',
+    text,
+  });
+}
+
+async function sendAccountCreatedEmail(email) {
+  const text = [
+    'Welcome to Cake Delight! Your account has been created successfully.',
+    '',
+    `Created: ${new Date().toISOString()} (UTC)`,
+    '',
+    'You can now browse cakes, place orders, and track them from your account.',
+  ].join('\n');
+  await transporter.sendMail({
+    from: 'Cake Delight <' + from + '>',
+    to: email,
+    subject: 'Welcome to Cake Delight',
+    text,
+  });
+}
+
+module.exports = { sendOrderConfirmation, sendPasswordReset, sendAccountCreatedEmail };

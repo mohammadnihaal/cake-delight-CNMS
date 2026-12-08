@@ -18,4 +18,11 @@ const getById = (id) => Cake.findById(id);
 
 const categories = () => Cake.distinct('category');
 
-module.exports = { list, getById, categories };
+const create = (data) => Cake.create(data);
+async function update(id, data) {
+  const cake = await Cake.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true });
+  return cake;
+}
+const remove = (id) => Cake.findByIdAndDelete(id);
+
+module.exports = { list, getById, categories, create, update, remove };

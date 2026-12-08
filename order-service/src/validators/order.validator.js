@@ -23,7 +23,13 @@ const addItemBody = Joi.object({
 const updateItemBody = Joi.object({
   quantity: Joi.number().integer().min(1).max(50).required(),
 });
-const checkoutBody = Joi.object({ email: Joi.string().email().required() });
+const checkoutBody = Joi.object({
+  email: Joi.string().email().required(),
+  paymentMethod: Joi.string().valid('COD', 'RAZORPAY').default('COD'),
+});
+const statusBody = Joi.object({
+  status: Joi.string().valid('PLACED', 'PROCESSING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED').required(),
+});
 const cakeParams = Joi.object({ cakeId: objectId });
 const idParams = Joi.object({ id: objectId });
 
@@ -33,4 +39,5 @@ module.exports = {
   validateCheckout: validate(checkoutBody, 'body'),
   validateCakeParam: validate(cakeParams, 'params'),
   validateIdParam: validate(idParams, 'params'),
+  validateStatus: validate(statusBody, 'body'),
 };

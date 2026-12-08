@@ -27,6 +27,7 @@ services:
       MONGO_URI: mongodb://mongo:27017/cakedelight
       CATALOG_URL: http://catalog-service:3001
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-internal-token-change-before-deploying}
     depends_on: [mongo, rabbitmq, catalog-service]
   rating-service:
     build: ./rating-service
@@ -41,15 +42,46 @@ services:
     environment:
       MONGO_URI: mongodb://mongo:27017/cakedelight
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-internal-token-change-before-deploying}
     depends_on: [mongo, rabbitmq, mailpit]
+  auth-service:
+    build: ./auth-service
+    environment:
+      MONGO_URI: mongodb://mongo:27017/cakedelight
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploying}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-internal-token-change-before-deploying}
+      NOTIFICATION_URL: http://notification-service:3004
+      FRONTEND_URL: http://localhost:3000
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on: [mongo, notification-service]
+  user-service:
+    build: ./user-service
+    environment:
+      MONGO_URI: mongodb://mongo:27017/cakedelight
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-internal-token-change-before-deploying}
+    depends_on: [mongo]
+  payment-service:
+    build: ./payment-service
+    environment:
+      MONGO_URI: mongodb://mongo:27017/cakedelight
+      ORDER_URL: http://order-service:3002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-local-internal-token-change-before-deploying}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+    depends_on: [mongo, order-service]
   gateway:
     build: ./gateway
     environment:
       CATALOG_URL: http://catalog-service:3001
       ORDER_URL: http://order-service:3002
+      AUTH_URL: http://auth-service:3005
+      USER_URL: http://user-service:3006
+      PAYMENT_URL: http://payment-service:3007
       RATING_URL: http://rating-service:3003
       NOTIFICATION_URL: http://notification-service:3004
-    depends_on: [catalog-service, order-service, rating-service, notification-service]
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deploying}
+    depends_on: [auth-service, user-service, payment-service, catalog-service, order-service, rating-service, notification-service]
   frontend:
     build: ./frontend
     ports: ["3000:80"]

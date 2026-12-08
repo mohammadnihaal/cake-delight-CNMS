@@ -1,0 +1,7 @@
+{
+  "name": "payment-service",
+  "version": "2.0.0",
+  "main": "src/server.js",
+  "scripts": { "start": "node src/server.js" },
+  "dependencies": { "express": "^4.19.2", "joi": "^17.13.3", "mongoose": "^8.5.1" }
+}

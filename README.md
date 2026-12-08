@@ -1,187 +1,235 @@
-# 🍰 Cake Delight – Cloud-Native Microservices (Node.js + Express + MongoDB)
+# Cake Delight 2.0
 
-Browse cakes, filter, build a basket, check out, receive an order-confirmation email and rate your cakes.
-Built as independently deployable microservices, packaged with Docker and run on Kubernetes.
+Cake Delight is a cake shop web application built from a React storefront and Node.js services. Customers can create accounts, browse cakes, manage a basket, pay by cash on delivery or Razorpay test mode, track orders, and leave reviews. Store administrators manage cakes, orders, and accounts.
 
-## 1. Architecture
+## Contents
 
+- [Architecture](#architecture)
+- [Features](#features)
+- [Services and components](#services-and-components)
+- [Run locally with Docker Compose](#run-locally-with-docker-compose)
+- [Deploy to kind Kubernetes](#deploy-to-kind-kubernetes)
+- [Secrets and configuration](#secrets-and-configuration)
+- [Order and payment states](#order-and-payment-states)
+- [API routes](#api-routes)
+- [Troubleshooting](#troubleshooting)
+
+## Architecture
+
+The application keeps the existing GitOps path:
+
+```text
+GitHub -> Argo CD -> Kubernetes (kind) -> Cake Delight
 ```
-React UI (nginx) ──> API Gateway :8080 ──┬─> Catalog :3001      ──> cakes
-                                         ├─> Order   :3002      ──> orders
-                                         ├─> Rating  :3003      ──> ratings        (one MongoDB,
-                                         └─> Notification :3004 ──> notifications    one collection each)
 
-REST:   Order ──GET /cakes/:id──> Catalog       (validate cake + price when adding to basket)
-Event:  Order ──"order.completed"──> RabbitMQ ──> Notification ──SMTP──> Mailpit
+At runtime, the browser uses one API origin. The frontend's Nginx server proxies `/api` requests to the gateway. The gateway validates JWTs and routes to the backend services.
+
+```text
+Browser -> Frontend (Nginx) -> API Gateway -> Auth / User / Catalog / Order / Payment / Rating / Notification
+                                              Order -> RabbitMQ -> Notification -> SMTP
+                                              Services -> MongoDB
+                                              Payment -> Razorpay test APIs
 ```
 
-| Component | Port | Owns (MongoDB collection) | Notes |
-|---|---|---|---|
-| frontend | 80 (NodePort 30080) | – | Vite + React, served by nginx, proxies `/api` to the gateway |
-| gateway | 8080 | – | Express + http-proxy-middleware, single entry point |
-| catalog-service | 3001 | `cakes` | list/filter/details |
-| order-service | 3002 | `orders` (basket = order with status `BASKET`, items embedded) | calls Catalog (REST), publishes event |
-| rating-service | 3003 | `ratings` | submit ratings, averages |
-| notification-service | 3004 | `notifications` | consumes event, sends email, stores status |
-| mongo / rabbitmq / mailpit | 27017 / 5672 / 1025+8025 | – | infrastructure |
+Cart operations are part of Order Service. Admin is a set of role-protected screens and APIs across services; it is not a separate deployment.
 
-**Data ownership:** each service reads/writes only its own collection. Collections reference each other by id only
-(`ratings.cakeId`, `orders.items[].cakeId`, `notifications.orderId`); there are no cross-service joins or `populate`.
-Details are obtained through the other service's API.
+## Features
 
-**The message queue is used only for notifications.** Everything else is REST. nginx only serves the frontend; services find each other through Kubernetes DNS names (`http://catalog-service:3001`, `amqp://rabbitmq:5672`, ...) configured in `k8s/01-config.yaml`.
+- Customer signup, signin, password reset, profile, and account deletion by an administrator.
+- Cake catalogue with categories, search, price filters, and product details.
+- Basket item add, remove, quantity updates, and total calculation.
+- Cash on delivery and Razorpay test checkout.
+- Order history, tracking, eligible cancellation/refund, and admin status updates.
+- Customer star ratings and written reviews.
+- Administrator access for cakes, orders, and user accounts.
+- Emails for new account creation, password reset, and order confirmation.
 
-Each service uses the same layout: `models/`, `controllers/`, `services/`, `routes/`, `validators/` (request validation happens once, in the route-level Joi middleware).
+## Services and components
 
-## 2. Prerequisites
-- Docker Desktop (with **Kubernetes enabled**: Settings → Kubernetes → Enable) *or* minikube / kind
-- kubectl
-- Nothing else; Node is only needed if you want to run a service outside Docker.
+| Component | Responsibility | Port in cluster |
+|---|---|---:|
+| Frontend | React storefront, customer pages, admin dashboard | 80 |
+| API Gateway | JWT validation, role checks, and service routing | 8080 |
+| Auth Service | Accounts, passwords, JWTs, and admin roles | 3005 |
+| User Service | Customer profiles | 3006 |
+| Catalog Service | Cakes, categories, search, and catalogue administration | 3001 |
+| Order Service | Basket, checkout, order history, and fulfillment status | 3002 |
+| Payment Service | Razorpay test checkout, verification, and refunds | 3007 |
+| Notification Service | SMTP email and RabbitMQ order events | 3004 |
+| Rating Service | Cake ratings, reviews, and averages | 3003 |
+| Admin operations | Role-protected UI and APIs across Auth, Catalog, and Order | - |
 
-Check: `docker version`, `kubectl get nodes`.
+## Run locally with Docker Compose
 
-## 3. Build the images
-From the `cake-delight` folder:
+Requirements: Docker Desktop with Docker Compose.
+
+1. Create a root `.env` file. Keep it local and never commit it. The manual Kubernetes secret script requires separate 64-character hexadecimal values for `JWT_SECRET` and `INTERNAL_SERVICE_TOKEN`, an admin password of at least eight characters, and (when using Razorpay) a test key ID beginning with `rzp_test_`.
+
+   ```dotenv
+   JWT_SECRET=64-character-random-hex-value
+   INTERNAL_SERVICE_TOKEN=different-64-character-random-hex-value
+   ADMIN_EMAIL=store-admin@example.com
+   ADMIN_PASSWORD=replace-with-a-unique-password
+   RAZORPAY_KEY_ID=rzp_test_replace_with_test_key_id
+   RAZORPAY_KEY_SECRET=replace_with_matching_test_key_secret
+   ```
+
+   Razorpay values are optional for COD-only use. This sample is illustrative; generate valid random secrets for your environment.
+2. Set SMTP values in `notification-service/.env` if you want mail to reach an external inbox. To test locally without SMTP credentials, keep the Mailpit defaults.
+3. From the repository root, start the stack:
+
+   ```powershell
+   docker compose up --build
+   ```
+
+4. Open the storefront at `http://localhost:3000`.
+
+Useful local URLs:
+
+- Mailpit inbox: `http://localhost:8025`
+- RabbitMQ management: `http://localhost:15672`
+
+The Compose `seed` service loads the starter cake catalogue on initial setup.
+
+## Deploy to kind Kubernetes
+
+The current manifests and image tags target the `cakedelight` namespace and a local kind cluster. The kind config maps the storefront to port `30080` and Mailpit to port `30025`.
+
+1. Create the cluster if it does not already exist:
+
+   ```powershell
+   kind create cluster --name cakedelight --image kindest/node:v1.31.4 --config kind-config.yaml
+   ```
+
+2. Build the nine container images:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\build-images.ps1
+   ```
+
+3. Load them into kind:
+
+   ```powershell
+   kind load docker-image cakedelight/auth-service:latest cakedelight/user-service:latest cakedelight/payment-service:latest cakedelight/catalog-service:latest cakedelight/order-service:latest cakedelight/rating-service:latest cakedelight/notification-service:latest cakedelight/gateway:latest cakedelight/frontend:latest --name cakedelight
+   ```
+
+4. Create the namespace, deployments, and supporting resources by applying the manifests:
+
+   ```powershell
+   kubectl apply -f k8s/
+   ```
+
+5. For a manually managed local cluster, configure the root `.env` and `notification-service/.env`, then apply the secret values and restart workloads:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\apply-k8s-secrets.ps1
+   powershell -ExecutionPolicy Bypass -File .\apply-mail-secret.ps1
+   ```
+
+   The secret scripts apply credentials from local ignored files and restart affected deployments. For an Argo CD managed cluster, provision the same Secret names using the existing sealed or external secret process and let Argo CD sync. Do not commit real credentials or plaintext Secret values.
+
+   For an Argo CD managed cluster, provision the Secret names using the existing sealed or external secret process and let Argo CD sync. Do not commit real credentials or plaintext Secret values.
+
+6. Seed a fresh database and wait for workloads to be Ready:
+
+   ```powershell
+   kubectl apply -f k8s/jobs/seed-job.yaml
+   kubectl get pods -n cakedelight -w
+   ```
+
+   The seed job is needed on a fresh database.
+
+7. Open the app and local mail inbox:
+
+   - Storefront: `http://localhost:30080`
+   - Mailpit: `http://localhost:30025`
+
+When updating code, rebuild and load the affected image before restarting its deployment. Argo CD remains the deployment controller for GitOps-managed environments.
+
+## Secrets and configuration
+
+Keep the root `.env` and `notification-service/.env` out of Git. `.env.example` files contain placeholders only.
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `JWT_SECRET` | Auth, Gateway | Signs and verifies application JWTs. Use a long random value. |
+| `INTERNAL_SERVICE_TOKEN` | Auth, User, Order, Payment, Notification | Authenticates trusted service-to-service calls. Use a separate random value. |
+| `ADMIN_EMAIL` | Auth | Email for the bootstrap administrator. |
+| `ADMIN_PASSWORD` | Auth | Initial bootstrap administrator password. |
+| `RAZORPAY_KEY_ID` | Payment | Razorpay test key ID, starting with `rzp_test_`. |
+| `RAZORPAY_KEY_SECRET` | Payment | Matching Razorpay test key secret. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` | Notification | SMTP server and transport settings. |
+| `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Notification | SMTP account, app password, and sender address. |
+
+For Gmail, use an App Password with 2-Step Verification enabled, not the normal account password. Local Kubernetes defaults to Mailpit; it captures email and does not deliver it externally. Set real SMTP settings through the secret workflow to send external email.
+
+On first Auth Service startup, `ADMIN_EMAIL` and `ADMIN_PASSWORD` create or promote the configured bootstrap admin. Public signup creates customer accounts. An administrator cannot delete their own account or the last active admin.
+
+## Order and payment states
+
+| Situation | Order status | Payment status |
+|---|---|---|
+| Basket | `BASKET` | `NOT_REQUIRED` |
+| Razorpay checkout started | `PENDING_PAYMENT` | `PENDING` |
+| COD checkout completed | `PLACED` | `COD_PENDING` |
+| Razorpay payment verified | `PLACED` | `PAID` |
+| Fulfillment underway | `PROCESSING` or `OUT_FOR_DELIVERY` | Depends on payment method |
+| Delivered | `DELIVERED` | Retains its payment status |
+| Refunded online order | `CANCELLED` | `REFUND_PENDING` or `REFUNDED` |
+
+An online cancellation sends a refund request before the order is marked cancelled. Razorpay refunds require the payment to be captured. In test mode, test credentials and test transactions must be used.
+
+## API routes
+
+All browser requests go through the gateway at `/api`. The gateway supplies authenticated user identity headers to backend services; clients must not set those headers themselves.
+
+| Prefix | Main operations |
+|---|---|
+| `/api/auth` | `POST /signup`, `/signin`, `/forgot-password`, `/reset-password`; admin `GET /admin/users`, `PATCH` or `DELETE /admin/users/:id` |
+| `/api/user` | `GET /profile`, `PATCH /profile`; admin `GET /admin/profiles` |
+| `/api/catalog` | `GET /cakes`, `/cakes/categories`, `/cakes/:id`; admin cake create, update, and delete under `/admin/cakes` |
+| `/api/order` | Basket, checkout, `GET /orders/mine`, order details and cancellation; admin `/admin/orders` and status updates |
+| `/api/payment` | `GET /config`, `POST /payments/orders`, `/payments/verify`, `/payments/refunds`; `GET /payments/:orderId` |
+| `/api/rating` | `POST /ratings`, `GET /ratings/:cakeId`, `GET /ratings/:cakeId/average`, `GET /ratings/averages` |
+| `/api/notification` | Admin-only `GET /notifications` for stored order email outcomes |
+
+Internal service endpoints are not public APIs. They require `INTERNAL_SERVICE_TOKEN` and should only be called by trusted services.
+
+## Troubleshooting
+
+### Check workload health and logs
 
 ```powershell
-./build-images.ps1          # Windows PowerShell
-# or: sh build-images.sh    # macOS / Linux / Git Bash
-```
-This runs `docker build -t cakedelight/<name>:latest ./<name>` for catalog-service, order-service, rating-service, notification-service, gateway and frontend.
-
-Docker Desktop's Kubernetes uses the local Docker images directly. For other clusters load the images:
-- minikube: `minikube image load cakedelight/<name>:latest` for each image
-- kind: `kind load docker-image cakedelight/<name>:latest` for each image
-
-### No Kubernetes in Docker Desktop? Use kind (tested setup)
-```bash
-winget install Kubernetes.kind            # then open a new terminal
-kind create cluster --name cakedelight --image kindest/node:v1.31.4 --config kind-config.yaml
-kind load docker-image cakedelight/catalog-service:latest cakedelight/order-service:latest cakedelight/rating-service:latest cakedelight/notification-service:latest cakedelight/gateway:latest cakedelight/frontend:latest --name cakedelight
-```
-- `--image kindest/node:v1.31.4` is required when Docker runs on **cgroup v1** (`docker info` shows `CgroupVersion: 1`); newer node images refuse to start there.
-- `kind-config.yaml` maps NodePorts so http://localhost:30080 (app) and http://localhost:30025 (Mailpit) work.
-- Delete the cluster with `kind delete cluster --name cakedelight`.
-
-## 4. Deploy to Kubernetes
-```bash
-kubectl apply -f k8s/
-kubectl get pods -n cakedelight -w      # wait until every pod is Running and READY 1/1
-```
-(MongoDB and RabbitMQ take a little longer; the services retry their connections automatically.)
-
-## 5. Seed the cakes (once)
-```bash
-kubectl apply -f k8s/jobs/seed-job.yaml
-kubectl logs job/seed-catalog -n cakedelight        # "[seed] inserted 10 cakes"
+kubectl get pods -n cakedelight
+kubectl logs deployment/order-service -n cakedelight --since=30m
+kubectl logs deployment/payment-service -n cakedelight --since=30m
+kubectl logs deployment/notification-service -n cakedelight --since=30m
+kubectl logs deployment/auth-service -n cakedelight --since=30m
 ```
 
-## 6. Open the app
-| What | URL |
-|---|---|
-| Cake Delight UI | http://localhost:30080 (Docker Desktop) – or `minikube service frontend -n cakedelight`, or `kubectl port-forward svc/frontend 3000:80 -n cakedelight` → http://localhost:3000 |
-| Mailpit (emails) | http://localhost:30025 – or `kubectl port-forward svc/mailpit 8025:8025 -n cakedelight` → http://localhost:8025 |
-| RabbitMQ UI (optional) | `kubectl port-forward svc/rabbitmq 15672:15672 -n cakedelight` → http://localhost:15672 (guest / guest) |
-| Gateway (API) | `kubectl port-forward svc/gateway 8080:8080 -n cakedelight` → http://localhost:8080/api/catalog/cakes |
+### Email does not arrive
 
-## 6b. Send real emails (SMTP settings in `.env`)
-All mail settings live in `notification-service/.env` (template: `.env.example`):
-`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` (the "from" address).
-1. Edit `notification-service/.env` with your real SMTP account. For Gmail: turn on 2-Step Verification, create an
-   **App password** (https://myaccount.google.com/apppasswords) and use it as `SMTP_PASS`; set `MAIL_FROM` to the same Gmail address. No quotes around values.
-2. Load it into the cluster and restart the notification service:
-   ```powershell
-   ./apply-mail-secret.ps1
-   ```
-   (cmd equivalent: `kubectl create secret generic mail-secret -n cakedelight --from-env-file=notification-service/.env --dry-run=client -o yaml | kubectl apply -f -` then `kubectl rollout restart deploy/notification-service -n cakedelight`)
-3. Check the log: `kubectl logs -n cakedelight -l app=notification-service --tail=5` should say `SMTP ready: ...`. `SMTP check failed ... Invalid login` means wrong user/app password.
-4. Place an order with a real email address; the mail arrives in that inbox. Failed sends are retried 3 times and then stored with `status: FAILED` and the error (`GET /api/notification/notifications`).
-Without the `mail-secret` the service falls back to Mailpit (fake inbox). With Docker Compose the same `.env` is read automatically.
-`.env` is git-ignored and never copied into the Docker image.
+- Check notification logs for SMTP authentication errors or `535` responses.
+- Confirm `mail-secret` was updated and the notification deployment restarted.
+- In local kind, check Mailpit at `http://localhost:30025`; Mailpit is an inbox viewer, not an external mail relay.
+- Account-created email is sent to the signup address only after a successful new signup. Existing accounts are not emailed retroactively.
+- Order email events are published for COD checkout and after Razorpay payment verification.
 
-## 7. Try the end-to-end flow
-1. Browse cakes; use the name / category / price filters.
-2. Add cakes to the basket; open the basket; change quantities or remove items.
-3. Enter an email and **Checkout**.
-4. Open Mailpit – the order confirmation email is there. `GET /api/notification/notifications` shows `status: SENT`.
-5. In the confirmation dialog rate the cakes (1–5 stars); the average appears on the cake card.
+### Razorpay checkout or refund fails
 
-## 8. API reference (through the gateway, prefix `/api/<service>`)
-The `X-User-Id` header identifies the user (default `demo-user`; there is no authentication).
+- Confirm the key ID and secret are a matching test-mode pair.
+- Refunds are available only for captured payments. An authorized payment must be captured before a refund can be submitted.
+- Check `payment-service` logs and confirm the updated image is loaded into kind.
 
-**Catalog** `/api/catalog`
-- `GET /cakes?name=&category=&minPrice=&maxPrice=` – list/filter
-- `GET /cakes/categories` – distinct categories
-- `GET /cakes/:id` – details
+### Cakes do not appear
 
-**Order** `/api/order`
-- `GET /basket`
-- `POST /basket/items` `{cakeId, quantity?}` – add (validates against Catalog)
-- `PUT /basket/items/:cakeId` `{quantity}`
-- `DELETE /basket/items/:cakeId`
-- `POST /checkout` `{email}` – confirms the order, publishes `order.completed`
-- `GET /orders/:id`
+- Confirm MongoDB and Catalog Service pods are Ready.
+- Run the seed job against a fresh database and inspect its logs:
 
-**Rating** `/api/rating`
-- `POST /ratings` `{cakeId, score (1-5), comment?}`
-- `GET /ratings/:cakeId`
-- `GET /ratings/:cakeId/average` → `{cakeId, average, count}`
-- `GET /ratings/averages` – averages for all cakes
+  ```powershell
+  kubectl logs job/seed-catalog -n cakedelight
+  ```
 
-**Notification** `/api/notification`
-- `GET /notifications` – recent delivery statuses
+### Code changes do not appear in kind
 
-Invalid input returns `400 {"error":"Validation failed","details":[...]}`.
-
-## 9. Data model (Mongoose schemas)
-```js
-Cake         { name, description, category, price, available, imageUrl }                  // collection: cakes
-Order        { userId, email, status: BASKET|CONFIRMED, total,
-               items: [{ cakeId, name, price, quantity }] }                               // collection: orders
-Rating       { cakeId, userId, score: 1..5, comment }                                      // collection: ratings
-Notification { orderId, channel: EMAIL, status: SENT|FAILED, message }                    // collection: notifications
-```
-Full definitions: `*-service/src/models/`.
-
-## 10. Event contract – `order.completed` (RabbitMQ queue `order.completed`, durable, JSON)
-```json
-{
-  "eventId": "uuid",
-  "type": "order.completed",
-  "occurredAt": "2026-11-14T10:00:00.000Z",
-  "orderId": "mongo-object-id",
-  "userId": "demo-user",
-  "email": "customer@example.com",
-  "items": [{ "cakeId": "mongo-object-id", "name": "Red Velvet Dream", "quantity": 2, "price": 26 }],
-  "total": 52
-}
-```
-Producer: Order service. Consumer: Notification service (idempotent per `orderId`).
-
-## 11. Resilience demo
-- Scale a service: `kubectl scale deploy/catalog-service --replicas=3 -n cakedelight` (the UI keeps working; the Service load-balances).
-- Notification down: `kubectl scale deploy/notification-service --replicas=0 -n cakedelight`, place an order, then `--replicas=1`; the queued event is delivered and the email arrives.
-- Failures are handled with request timeouts + retries (Order → Catalog), automatic reconnects (MongoDB, RabbitMQ), `/health` probes, and request logging (`kubectl logs deploy/<name> -n cakedelight`).
-
-## 12. Optional: run with Docker Compose
-```bash
-docker compose up --build
-```
-UI at http://localhost:3000, Mailpit at http://localhost:8025. The `seed` container loads the cakes automatically.
-
-## 13. Troubleshooting
-| Symptom | Fix |
-|---|---|
-| `ErrImagePull` / `ImagePullBackOff` | Images not built/loaded into the cluster – redo step 3 |
-| Pod `CrashLoopBackOff` | `kubectl logs <pod> -n cakedelight` |
-| UI shows no cakes | Run the seed job (step 5) |
-| Port 30080 not reachable | Use `kubectl port-forward svc/frontend 3000:80 -n cakedelight` |
-| No email in Mailpit | Check `kubectl logs deploy/notification-service -n cakedelight` and that RabbitMQ pod is Ready |
-
-## 14. Shut down
-| Goal | Command |
-|---|---|
-| Remove the app, keep the cluster | `kubectl delete namespace cakedelight` |
-| Stop the app but keep data/config (pods to 0) | `kubectl scale deploy --all --replicas=0 -n cakedelight` (start again with `--replicas=1`) |
-| Delete the whole kind cluster | `kind delete cluster --name cakedelight` |
-| Stop Docker Compose | `docker compose down` |
+Build the affected image, load it into kind, then restart its deployment. A pod restart alone does not rebuild a local Docker image.

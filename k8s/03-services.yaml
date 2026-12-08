@@ -65,6 +65,12 @@ spec:
           envFrom:
             - configMapRef: { name: cakedelight-config }
             - secretRef: { name: cakedelight-secret }
+          env:
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cakedelight-internal-secret
+                  key: INTERNAL_SERVICE_TOKEN
           readinessProbe:
             httpGet: { path: /health, port: 3002 }
             initialDelaySeconds: 5
@@ -157,6 +163,12 @@ spec:
             # Real SMTP settings from notification-service/.env (see README). Overrides the
             # Mailpit defaults in the ConfigMap; optional so the app still starts without it.
             - secretRef: { name: mail-secret, optional: true }
+          env:
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cakedelight-internal-secret
+                  key: INTERNAL_SERVICE_TOKEN
           readinessProbe:
             httpGet: { path: /health, port: 3004 }
             initialDelaySeconds: 5
@@ -201,6 +213,12 @@ spec:
             - containerPort: 8080
           envFrom:
             - configMapRef: { name: cakedelight-config }
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cakedelight-auth-secret
+                  key: JWT_SECRET
           readinessProbe:
             httpGet: { path: /health, port: 8080 }
             initialDelaySeconds: 5

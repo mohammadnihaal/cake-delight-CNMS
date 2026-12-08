@@ -5,10 +5,15 @@ metadata:
   namespace: cakedelight
 data:
   MONGO_URI: mongodb://mongo:27017/cakedelight
+  AUTH_URL: http://auth-service:3005
+  USER_URL: http://user-service:3006
   CATALOG_URL: http://catalog-service:3001
   ORDER_URL: http://order-service:3002
+  PAYMENT_URL: http://payment-service:3007
   RATING_URL: http://rating-service:3003
   NOTIFICATION_URL: http://notification-service:3004
+  FRONTEND_URL: http://localhost:30080
+  ADMIN_EMAIL: ""
   SMTP_HOST: mailpit
   SMTP_PORT: "1025"
 ---
@@ -20,3 +25,32 @@ metadata:
 type: Opaque
 stringData:
   RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cakedelight-auth-secret
+  namespace: cakedelight
+type: Opaque
+stringData:
+  JWT_SECRET: replace-this-with-a-random-secret-at-least-32-characters
+  ADMIN_PASSWORD: ""
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cakedelight-internal-secret
+  namespace: cakedelight
+type: Opaque
+stringData:
+  INTERNAL_SERVICE_TOKEN: replace-this-with-a-separate-random-internal-token
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cakedelight-payment-secret
+  namespace: cakedelight
+type: Opaque
+stringData:
+  RAZORPAY_KEY_ID: ""
+  RAZORPAY_KEY_SECRET: ""
