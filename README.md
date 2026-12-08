@@ -24,12 +24,11 @@ GitHub -> Argo CD -> Kubernetes (kind) -> Cake Delight
 
 At runtime, the browser uses one API origin. The frontend's Nginx server proxies `/api` requests to the gateway. The gateway validates JWTs and routes to the backend services.
 
-```text
-Browser -> Frontend (Nginx) -> API Gateway -> Auth / User / Catalog / Order / Payment / Rating / Notification
-                                              Order -> RabbitMQ -> Notification -> SMTP
-                                              Services -> MongoDB
-                                              Payment -> Razorpay test APIs
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="Cake Delight architecture: browser to frontend and gateway, gateway to application services, MongoDB collections, and RabbitMQ email delivery" width="100%">
+</p>
+
+The services use one MongoDB database with separate collections. They exchange IDs and use service APIs for cross-service details; there are no cross-service MongoDB joins. RabbitMQ is used only for order email events. Account-created and password-reset emails use internal HTTP requests. Cart operations are part of Order Service, while admin screens and permissions span services rather than running as a separate deployment.
 
 Cart operations are part of Order Service. Admin is a set of role-protected screens and APIs across services; it is not a separate deployment.
 

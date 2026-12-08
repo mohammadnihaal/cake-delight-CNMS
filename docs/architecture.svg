@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Cake Delight 2.0 architecture</title>
+  <desc id="desc">The browser accesses a React and Nginx frontend, which sends API traffic to the gateway. The gateway routes to seven backend services. Services own separate MongoDB collections. Order events pass through RabbitMQ to email, and Payment Service connects to Razorpay test mode.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L10,5 L0,10 z" fill="#70483d"/></marker>
+    <marker id="arrowLight" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L10,5 L0,10 z" fill="#a45542"/></marker>
+    <style>
+      .bg{fill:#fbf8f4}.title{font:700 30px Arial,sans-serif;fill:#332622}.subtitle{font:16px Arial,sans-serif;fill:#756b65}
+      .label{font:700 16px Arial,sans-serif;fill:#332622}.detail{font:13px Arial,sans-serif;fill:#756b65}.small{font:12px Arial,sans-serif;fill:#70483d}
+      .box{fill:#fff;stroke:#d9c9bc;stroke-width:2}.main{fill:#f6f0e8;stroke:#a45542;stroke-width:2.5}.svc{fill:#fff;stroke:#c9b4a5;stroke-width:1.5}
+      .arrow{fill:none;stroke:#70483d;stroke-width:2.3;marker-end:url(#arrow)}.bus{fill:none;stroke:#70483d;stroke-width:2.1}
+      .event{fill:none;stroke:#a45542;stroke-width:2.3;stroke-dasharray:7 5;marker-end:url(#arrowLight)}.db{fill:#f2e8dd;stroke:#bba28f;stroke-width:1.4}
+      .section{font:700 14px Arial,sans-serif;fill:#a45542;letter-spacing:1px}
+    </style>
+  </defs>
+  <rect class="bg" width="1440" height="900" rx="22"/>
+  <text class="title" x="52" y="62">Cake Delight 2.0</text>
+  <text class="subtitle" x="52" y="92">Application architecture | REST APIs, service-owned data, and event-driven email</text>
+
+  <rect class="box" x="90" y="125" width="275" height="76" rx="13"/>
+  <text class="label" x="227" y="157" text-anchor="middle">Customer or admin browser</text>
+  <text class="detail" x="227" y="181" text-anchor="middle">Web UI and JWT session</text>
+  <rect class="main" x="515" y="125" width="330" height="76" rx="13"/>
+  <text class="label" x="680" y="157" text-anchor="middle">React frontend + Nginx</text>
+  <text class="detail" x="680" y="181" text-anchor="middle">serves UI and proxies /api</text>
+  <rect class="main" x="1000" y="125" width="330" height="76" rx="13"/>
+  <text class="label" x="1165" y="157" text-anchor="middle">API Gateway :8080</text>
+  <text class="detail" x="1165" y="181" text-anchor="middle">JWT validation and role checks</text>
+  <path class="arrow" d="M365 163 H505"/>
+  <path class="arrow" d="M845 163 H990"/>
+
+  <text class="section" x="52" y="244">APPLICATION SERVICES</text>
+  <path class="bus" d="M1165 201 V267 H125"/>
+  <path class="bus" d="M125 267 H1315"/>
+  <path class="arrow" d="M125 267 V291"/><path class="arrow" d="M323 267 V291"/>
+  <path class="arrow" d="M521 267 V291"/><path class="arrow" d="M719 267 V291"/>
+  <path class="arrow" d="M917 267 V291"/><path class="arrow" d="M1115 267 V291"/>
+  <path class="arrow" d="M1313 267 V291"/>
+
+  <g>
+    <rect class="svc" x="40" y="291" width="170" height="84" rx="12"/><text class="label" x="125" y="325" text-anchor="middle">Auth</text><text class="detail" x="125" y="350" text-anchor="middle">accounts and JWTs</text>
+    <rect class="svc" x="238" y="291" width="170" height="84" rx="12"/><text class="label" x="323" y="325" text-anchor="middle">User</text><text class="detail" x="323" y="350" text-anchor="middle">customer profiles</text>
+    <rect class="svc" x="436" y="291" width="170" height="84" rx="12"/><text class="label" x="521" y="325" text-anchor="middle">Catalog</text><text class="detail" x="521" y="350" text-anchor="middle">cakes and categories</text>
+    <rect class="svc" x="634" y="291" width="170" height="84" rx="12"/><text class="label" x="719" y="325" text-anchor="middle">Order + Cart</text><text class="detail" x="719" y="350" text-anchor="middle">basket and fulfillment</text>
+    <rect class="svc" x="832" y="291" width="170" height="84" rx="12"/><text class="label" x="917" y="325" text-anchor="middle">Payment</text><text class="detail" x="917" y="350" text-anchor="middle">Razorpay test mode</text>
+    <rect class="svc" x="1030" y="291" width="170" height="84" rx="12"/><text class="label" x="1115" y="325" text-anchor="middle">Rating</text><text class="detail" x="1115" y="350" text-anchor="middle">reviews and averages</text>
+    <rect class="svc" x="1228" y="291" width="170" height="84" rx="12"/><text class="label" x="1313" y="325" text-anchor="middle">Notification</text><text class="detail" x="1313" y="350" text-anchor="middle">email delivery</text>
+  </g>
+
+  <text class="section" x="52" y="423">SERVICE INTEGRATIONS</text>
+  <rect class="box" x="80" y="449" width="320" height="88" rx="12"/>
+  <text class="label" x="240" y="482" text-anchor="middle">Catalog lookup</text>
+  <text class="detail" x="240" y="507" text-anchor="middle">Order calls Catalog by REST to validate cake and price</text>
+  <path class="arrow" d="M606 333 C635 390 489 405 400 470"/>
+  <text class="small" x="478" y="423" text-anchor="middle">REST</text>
+
+  <rect class="box" x="455" y="449" width="240" height="88" rx="12"/>
+  <text class="label" x="575" y="482" text-anchor="middle">Razorpay test API</text>
+  <text class="detail" x="575" y="507" text-anchor="middle">create, verify, refund</text>
+  <path class="arrow" d="M917 375 C900 420 780 430 695 478"/>
+
+  <rect class="box" x="750" y="449" width="220" height="88" rx="12"/>
+  <text class="label" x="860" y="482" text-anchor="middle">RabbitMQ</text>
+  <text class="detail" x="860" y="507" text-anchor="middle">durable order.completed queue</text>
+  <path class="event" d="M719 375 V430 H860 V439"/>
+  <path class="event" d="M970 493 H1075 V375 H1228"/>
+
+  <rect class="box" x="1020" y="449" width="350" height="88" rx="12"/>
+  <text class="label" x="1195" y="482" text-anchor="middle">SMTP -> Mailpit or customer inbox</text>
+  <text class="detail" x="1195" y="507" text-anchor="middle">account, reset, and order emails</text>
+  <path class="arrow" d="M1313 375 V439"/>
+
+  <text class="section" x="52" y="596">PERSISTENCE - ONE MONGODB DATABASE, SEPARATE SERVICE-OWNED COLLECTIONS</text>
+  <rect class="db" x="40" y="620" width="170" height="84" rx="12"/><text class="label" x="125" y="654" text-anchor="middle">authUsers</text><text class="detail" x="125" y="679" text-anchor="middle">Auth</text>
+  <rect class="db" x="238" y="620" width="170" height="84" rx="12"/><text class="label" x="323" y="654" text-anchor="middle">userProfiles</text><text class="detail" x="323" y="679" text-anchor="middle">User</text>
+  <rect class="db" x="436" y="620" width="170" height="84" rx="12"/><text class="label" x="521" y="654" text-anchor="middle">cakes</text><text class="detail" x="521" y="679" text-anchor="middle">Catalog</text>
+  <rect class="db" x="634" y="620" width="170" height="84" rx="12"/><text class="label" x="719" y="654" text-anchor="middle">orders</text><text class="detail" x="719" y="679" text-anchor="middle">Order and basket</text>
+  <rect class="db" x="832" y="620" width="170" height="84" rx="12"/><text class="label" x="917" y="654" text-anchor="middle">payments</text><text class="detail" x="917" y="679" text-anchor="middle">Payment</text>
+  <rect class="db" x="1030" y="620" width="170" height="84" rx="12"/><text class="label" x="1115" y="654" text-anchor="middle">ratings</text><text class="detail" x="1115" y="679" text-anchor="middle">Rating</text>
+  <rect class="db" x="1228" y="620" width="170" height="84" rx="12"/><text class="label" x="1313" y="654" text-anchor="middle">notifications</text><text class="detail" x="1313" y="679" text-anchor="middle">order email outcomes</text>
+  <path class="bus" d="M125 375 V590 H1313 V375"/>
+  <path class="bus" d="M323 375 V590 M521 375 V590 M719 537 V590 M917 537 V590 M1115 375 V590 M1313 537 V590"/>
+  <path class="arrow" d="M125 590 V612"/><path class="arrow" d="M323 590 V612"/>
+  <path class="arrow" d="M521 590 V612"/><path class="arrow" d="M719 590 V612"/>
+  <path class="arrow" d="M917 590 V612"/><path class="arrow" d="M1115 590 V612"/><path class="arrow" d="M1313 590 V612"/>
+
+  <rect x="40" y="750" width="1360" height="92" rx="14" fill="#70483d"/>
+  <text x="720" y="786" text-anchor="middle" style="font:700 15px Arial,sans-serif;fill:#fff">DEPLOYMENT</text>
+  <text x="720" y="816" text-anchor="middle" style="font:15px Arial,sans-serif;fill:#fff">GitHub  ->  Argo CD  ->  Kubernetes (kind)  ->  Cake Delight</text>
+</svg>
