@@ -5,6 +5,7 @@ Cake Delight is a cake shop web application built from a React storefront and No
 ## Contents
 
 - [Architecture](#architecture)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Services and components](#services-and-components)
 - [Run locally with Docker Compose](#run-locally-with-docker-compose)
@@ -31,6 +32,34 @@ At runtime, the browser uses one API origin. The frontend's Nginx server proxies
 The services use one MongoDB database with separate collections. They exchange IDs and use service APIs for cross-service details; there are no cross-service MongoDB joins. RabbitMQ is used only for order email events. Account-created and password-reset emails use internal HTTP requests. Cart operations are part of Order Service, while admin screens and permissions span services rather than running as a separate deployment.
 
 Cart operations are part of Order Service. Admin is a set of role-protected screens and APIs across services; it is not a separate deployment.
+
+## Screenshots
+
+The Argo CD view shows the deployed Kubernetes application resources. The remaining screenshots show the customer storefront and the admin screens; the backend services do not each have a separate user interface.
+
+### Argo CD deployment
+
+![Cake Delight application and Kubernetes service graph in Argo CD](docs/screenshots/argocd-application.png)
+
+### Cake catalogue
+
+![Customer storefront with cake catalogue, category selector, and price filters](docs/screenshots/cake-catalogue.png)
+
+### Basket and checkout
+
+![Shopping basket with quantity controls and cash on delivery or Razorpay checkout options](docs/screenshots/basket-checkout.png)
+
+### Customer orders
+
+![Customer order history with order status tracking](docs/screenshots/customer-orders.png)
+
+### Admin dashboard and order management
+
+![Admin dashboard with catalogue and order management](docs/screenshots/admin-dashboard.png)
+
+### Admin user management
+
+![Admin user management with role, access, and account actions](docs/screenshots/admin-user-management.png)
 
 ## Features
 
